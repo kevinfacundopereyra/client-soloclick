@@ -50,12 +50,41 @@ export interface AuthResponse {
   token?: string;
 }
 
+const normalizeUserType = (user: any): "user" | "professional" => {
+  const raw =
+    user?.userType ?? user?.role ?? user?.type ?? user?.accountType ?? "";
+
+  const normalized = String(raw).trim().toLowerCase();
+
+  const clientValues = ["user", "client", "cliente", "usuario", "customer"];
+
+  const professionalValues = [
+    "professional",
+    "profesional",
+    "provider",
+    "prestador",
+    "worker",
+  ];
+
+  if (clientValues.includes(normalized)) return "user";
+  if (professionalValues.includes(normalized)) return "professional";
+
+  return "user";
+};
+
 // SERVICIO DE AUTENTICACIÓN - ARREGLADO
 export const authService = {
   // ✅ Guardar sesión
   saveSession: (token: string, user: any) => {
+    const normalizedUser = user
+      ? {
+          ...user,
+          userType: normalizeUserType(user),
+        }
+      : user;
+
     localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
+    localStorage.setItem("user", JSON.stringify(normalizedUser));
 
     // Configurar header de autorización para futuras peticiones
     api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
@@ -64,7 +93,14 @@ export const authService = {
   // ✅ Obtener usuario actual
   getCurrentUser: () => {
     const userData = localStorage.getItem("user");
-    return userData ? JSON.parse(userData) : null;
+    const parsed = userData ? JSON.parse(userData) : null;
+
+    if (!parsed) return null;
+
+    return {
+      ...parsed,
+      userType: normalizeUserType(parsed),
+    };
   },
 
   // ✅ Obtener token
@@ -77,6 +113,16 @@ export const authService = {
     const token = authService.getToken();
     const user = authService.getCurrentUser();
     return !!(token && user);
+  },
+
+  isClientUser: (): boolean => {
+    const user = authService.getCurrentUser();
+    return normalizeUserType(user) === "user";
+  },
+
+  isProfessionalUser: (): boolean => {
+    const user = authService.getCurrentUser();
+    return normalizeUserType(user) === "professional";
   },
 
   // ✅ Logout
@@ -121,7 +167,7 @@ export const authService = {
 
   // ✅ Registro de profesional con mejor manejo de errores
   registerProfessional: async (
-    professionalData: ProfessionalRegisterData
+    professionalData: ProfessionalRegisterData,
   ): Promise<AuthResponse> => {
     try {
       console.log("🔍 Enviando datos al backend:", professionalData);

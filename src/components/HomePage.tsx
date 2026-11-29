@@ -8,11 +8,12 @@ import { useState, useEffect } from "react";
 import UserProfile from "./UserProfile";
 import FilterBar from "./FilterBar";
 import ProfessionalsListMap from "../components/ProfessionalsListMap";
+import { matchesSpecialty } from "../professionals/utils/specialties";
 
 // Tu función haversineDistance no cambia
 const haversineDistance = (
   coords1: { lat: number; lng: number },
-  coords2: { lat: number; lng: number }
+  coords2: { lat: number; lng: number },
 ): number => {
   const toRad = (x: number) => (x * Math.PI) / 180;
   const R = 6371; // Radio de la Tierra en km
@@ -35,7 +36,6 @@ const HomePage = () => {
   const [searchParams] = useSearchParams();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState<any>(null);
-
   // Tu useEffect de autenticación no cambia
   useEffect(() => {
     const checkAuth = () => {
@@ -44,11 +44,10 @@ const HomePage = () => {
       setIsAuthenticated(authenticated);
 
       if (authenticated) {
-        const userData = localStorage.getItem("user");
+        const userData = authService.getCurrentUser();
         if (userData) {
-          const parsedUser = JSON.parse(userData);
-          console.log("🔍 Usuario cargado:", parsedUser);
-          setUser(parsedUser);
+          console.log("🔍 Usuario cargado:", userData);
+          setUser(userData);
         }
       } else {
         setUser(null);
@@ -97,6 +96,12 @@ const HomePage = () => {
           });
         })
       : professionals;
+  const mapSpecialty = searchParams.get("specialty") || "";
+  const mapProfessionals = mapSpecialty
+    ? locationFilteredProfessionals.filter((professional) =>
+        matchesSpecialty(professional.specialty, mapSpecialty),
+      )
+    : locationFilteredProfessionals;
 
   // Tu lógica de `favoriteProfessionals` no cambia
   const favoriteProfessionals = isAuthenticated
@@ -106,12 +111,18 @@ const HomePage = () => {
       })
     : [];
 
-  // Tu lógica de `specialtyCounts` no cambia
+  const getSpecialtyCount = (specialty: string) =>
+    professionals.filter((professional) =>
+      matchesSpecialty(professional.specialty, specialty),
+    ).length;
+
   const specialtyCounts = {
-    Barberia: professionals.filter((p) => p.specialty === "Barbería").length,
-    Manicura: professionals.filter((p) => p.specialty === "Manicura").length,
-    Peluqueria: professionals.filter((p) => p.specialty === "Peluquería")
-      .length,
+    Barberia: getSpecialtyCount("Barbería"),
+    Manicura: getSpecialtyCount("Manicura"),
+    Peluqueria: getSpecialtyCount("Peluquería"),
+    Plomeria: getSpecialtyCount("Plomería"),
+    Electricidad: getSpecialtyCount("Electricidad"),
+    ServicioTecnico: getSpecialtyCount("Servicio Técnico"),
   };
 
   const handleLogout = () => {
@@ -131,8 +142,20 @@ const HomePage = () => {
       }}
     >
       <header className="flex flex-col sm:flex-row justify-between items-center px-4 sm:px-8 py-3 sm:py-4 bg-white/95 backdrop-blur-md gap-4 sm:gap-0">
-        <div className="text-2xl sm:text-3xl font-bold text-gray-800">soloclick</div>
+        <div className="text-2xl sm:text-3xl font-bold text-gray-800">
+          soloclick
+        </div>
         <div className="flex items-center gap-2 sm:gap-4 flex-wrap justify-center sm:justify-end">
+          <button
+            onClick={() => navigate("/solicitudes")}
+            className="rounded border border-violet-600 px-3 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 sm:px-4"
+          >
+            {user?.userType === "professional"
+              ? "Bolsa de Trabajo"
+              : user?.userType === "user"
+                ? "Pedir Presupuesto"
+                : "Solicitudes"}
+          </button>
           {isAuthenticated && user ? (
             <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto justify-center">
               <UserProfile
@@ -171,6 +194,7 @@ const HomePage = () => {
           desde cualquier lugar
         </h1>
         <FilterBar isHomePage={true} />
+
         <div className="text-white text-base sm:text-lg font-medium mt-6 sm:mt-8">
           <span className="font-bold text-lg sm:text-xl">12.050</span> citas
           reservadas hoy
@@ -184,7 +208,7 @@ const HomePage = () => {
           </h2>
           <div className="rounded-2xl overflow-hidden shadow-xl">
             <ProfessionalsListMap
-              professionals={locationFilteredProfessionals}
+              professionals={mapProfessionals}
               selectedLocation={locationFilter}
             />
           </div>
@@ -221,7 +245,7 @@ const HomePage = () => {
           title="Manicure"
           maxItems={3}
           professionals={locationFilteredProfessionals}
-          showViewMoreButton={specialtyCounts.Manicura > 4}
+          showViewMoreButton={specialtyCounts.Manicura > 3}
           totalSpecialtyCount={specialtyCounts.Manicura}
         />
         <ProfessionalsSpecialtySection
@@ -231,6 +255,30 @@ const HomePage = () => {
           professionals={locationFilteredProfessionals}
           showViewMoreButton={specialtyCounts.Peluqueria > 3}
           totalSpecialtyCount={specialtyCounts.Peluqueria}
+        />
+        <ProfessionalsSpecialtySection
+          specialty="Plomería"
+          title="Plomería"
+          maxItems={3}
+          professionals={locationFilteredProfessionals}
+          showViewMoreButton={specialtyCounts.Plomeria > 3}
+          totalSpecialtyCount={specialtyCounts.Plomeria}
+        />
+        <ProfessionalsSpecialtySection
+          specialty="Electricidad"
+          title="Electricidad"
+          maxItems={3}
+          professionals={locationFilteredProfessionals}
+          showViewMoreButton={specialtyCounts.Electricidad > 3}
+          totalSpecialtyCount={specialtyCounts.Electricidad}
+        />
+        <ProfessionalsSpecialtySection
+          specialty="Servicio Técnico"
+          title="Servicio Técnico"
+          maxItems={3}
+          professionals={locationFilteredProfessionals}
+          showViewMoreButton={specialtyCounts.ServicioTecnico > 3}
+          totalSpecialtyCount={specialtyCounts.ServicioTecnico}
         />
 
         <div className="px-4 sm:px-6 py-12 sm:py-16 text-center">

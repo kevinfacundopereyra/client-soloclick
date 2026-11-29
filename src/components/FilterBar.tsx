@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import Modal from "react-modal";
 import LocationPickerMap from "./LocationPickerMap";
+import { SPECIALTY_OPTIONS } from "../professionals/utils/specialties";
 
 const customModalStyles = {
   content: {
@@ -172,9 +173,11 @@ const FilterBar: React.FC<FilterBarProps> = ({
                 }}
               >
                 <option value="">Especialidad</option>
-                <option value="Barbería">Barbería</option>
-                <option value="Peluquería">Peluquería</option>
-                <option value="Manicura">Manicure</option>
+                {SPECIALTY_OPTIONS.map((specialty) => (
+                  <option key={specialty.value} value={specialty.value}>
+                    {specialty.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div
@@ -382,9 +385,11 @@ const FilterBar: React.FC<FilterBarProps> = ({
               }}
             >
               <option value="">Todas</option>
-              <option value="Barbería">Barbería</option>
-              <option value="Peluquería">Peluquería</option>
-              <option value="Manicura">Manicure</option>
+              {SPECIALTY_OPTIONS.map((specialty) => (
+                <option key={specialty.value} value={specialty.value}>
+                  {specialty.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>

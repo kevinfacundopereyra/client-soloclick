@@ -51,6 +51,19 @@ export interface PaymentStats {
   averageService: number;
 }
 
+export type CreatePaymentData = Partial<Payment> & {
+  professionalId?: string;
+  jobRequestId?: string;
+};
+
+const normalizeServiceDate = (serviceDate: unknown): string => {
+  if (typeof serviceDate === "string" && serviceDate.trim()) {
+    const parsedDate = new Date(serviceDate);
+    if (Number.isFinite(parsedDate.getTime())) return parsedDate.toISOString();
+  }
+  return new Date().toISOString();
+};
+
 // Definimos un tipo auxiliar para el cálculo, asegurando los campos necesarios
 type PaymentItem = {
   status: "pending" | "completed" | "failed" | "refunded";
@@ -61,12 +74,15 @@ type PaymentItem = {
 
 export const paymentsService = {
   // Método para crear un pago y preferencia en Mercado Pago
-  createPayment: async (createPaymentDto: Partial<Payment>) => {
+  createPayment: async (createPaymentDto: CreatePaymentData) => {
     try {
-      // ✅ Usando 'api' y ruta relativa
+      const paymentData = {
+        ...createPaymentDto,
+        serviceDate: normalizeServiceDate(createPaymentDto.serviceDate),
+      };
       const response = await api.post(
         "/payments/create-preference",
-        createPaymentDto
+        paymentData
       );
       return response.data;
     } catch (error) {

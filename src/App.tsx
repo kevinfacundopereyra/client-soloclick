@@ -17,12 +17,14 @@ import MyAppointments from "./client/pages/MyAppointments";
 import ProfessionalDashboard from "./professionals/pages/ProfessionalDashboard";
 import PaymentsHistoryPage from "./components/PaymentsHistoryPage";
 import ProfessionalStats from "./professionals/pages/ProfessionalStats";
+import MuroSolicitudes from "./pages/MuroSolicitudes";
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/solicitudes" element={<MuroSolicitudes />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/register/user" element={<UserRegisterPage />} />

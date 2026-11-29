@@ -4,6 +4,10 @@ import ProfessionalCard from "../components/ProfessionalCard";
 import { useFavorites } from "../hooks/useFavorites";
 import type { Professional } from "../components/ProfessionalCard";
 import FilterBar from "../../components/FilterBar";
+import {
+  matchesSpecialty,
+  matchesSpecialtySearch,
+} from "../utils/specialties";
 
 // ✅ MODIFICADO: Importamos el mapa correcto, el que está diseñado para mostrar una LISTA.
 import ProfessionalsListMap from "../../components/ProfessionalsListMap";
@@ -108,16 +112,19 @@ const getFilteredProfessionals = () => {
         const specialty = normalizeText(professional.specialty);
         
         // Usamos isFuzzyMatch en lugar de includes()
-        if (!isFuzzyMatch(searchTerm, name) && !isFuzzyMatch(searchTerm, specialty)) {
+        if (
+          !isFuzzyMatch(searchTerm, name) &&
+          !isFuzzyMatch(searchTerm, specialty) &&
+          !matchesSpecialtySearch(specialty, searchTerm)
+        ) {
           return false;
         }
       }
 
-      // ... el resto de tus filtros (specialty, modality, city) quedan exactamente igual ...
       if (filters.specialty) {
-        const profSpecialty = normalizeText(professional.specialty);
-        const targetSpecialty = normalizeText(filters.specialty);
-        if (!profSpecialty.includes(targetSpecialty)) return false;
+        if (!matchesSpecialty(professional.specialty, filters.specialty)) {
+          return false;
+        }
       }
       if (filters.modality) {
         const profModality = normalizeText(professional.modality);

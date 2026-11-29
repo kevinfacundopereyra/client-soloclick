@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   appointmentsService,
   type CreateAppointmentData,
@@ -36,6 +36,22 @@ interface BookingData {
   totalDuration: number;
 }
 
+interface JobRequestCheckoutData {
+  requestId: string;
+  professionalId: string;
+  professionalName: string;
+  serviceName: string;
+  price: number;
+  location: string;
+  description: string;
+  clientId: string;
+  serviceDate?: string;
+}
+
+interface BookingLocationState {
+  jobRequestCheckout?: JobRequestCheckoutData;
+}
+
 interface PaymentMethodForm {
   cardNumber: string;
   cardholderName: string;
@@ -46,8 +62,17 @@ interface PaymentMethodForm {
 const BookingConfirmation: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeCheckoutData = (
+    location.state as BookingLocationState | null
+  )?.jobRequestCheckout;
+  const isRequestCheckout =
+    new URLSearchParams(location.search).get("origen") === "solicitud" ||
+    !!routeCheckoutData;
   const { featuredPayments, paymentMethods } = useFeaturedPayments();
   const [bookingData, setBookingData] = useState<BookingData | null>(null);
+  const [jobRequestCheckout, setJobRequestCheckout] =
+    useState<JobRequestCheckoutData | null>(routeCheckoutData || null);
   const [paymentMethod, setPaymentMethod] = useState<string>("mercadopago");
   const [notes, setNotes] = useState<string>("");
   const [showPaymentModal, setShowPaymentModal] = useState<boolean>(false);
@@ -172,13 +197,25 @@ const BookingConfirmation: React.FC = () => {
   };
 
   useEffect(() => {
-    // Load booking data from localStorage
+    if (isRequestCheckout) {
+      const savedRequestCheckout = localStorage.getItem(
+        "jobRequestCheckoutData",
+      );
+      setJobRequestCheckout(
+        routeCheckoutData ||
+          (savedRequestCheckout
+            ? (JSON.parse(savedRequestCheckout) as JobRequestCheckoutData)
+            : null),
+      );
+      return;
+    }
+
     const data = localStorage.getItem("bookingData");
 
     if (data) {
       setBookingData(JSON.parse(data));
     }
-  }, []);
+  }, [isRequestCheckout, routeCheckoutData]);
 
   // Si hay métodos destacados online, seleccionar el primero por defecto
   useEffect(() => {
@@ -190,14 +227,27 @@ const BookingConfirmation: React.FC = () => {
     }
   }, [featuredPayments]);
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString + "T00:00:00");
-    return date.toLocaleDateString("es-ES", {
+  const formatDate = (dateString?: string) => {
+    const date =
+      dateString && /^\d{4}-\d{2}-\d{2}$/.test(dateString)
+        ? new Date(`${dateString}T00:00:00`)
+        : dateString
+          ? new Date(dateString)
+          : new Date();
+    const displayDate = Number.isFinite(date.getTime()) ? date : new Date();
+    return displayDate.toLocaleDateString("es-ES", {
       weekday: "long",
       day: "numeric",
       month: "long",
     });
   };
+
+  const formatCurrency = (amount: number) =>
+    new Intl.NumberFormat("es-AR", {
+      style: "currency",
+      currency: "ARS",
+      maximumFractionDigits: 0,
+    }).format(amount);
 
   const calculateEndTime = (startTime: string, duration: number) => {
     const [hours, minutes] = startTime.split(":").map(Number);
@@ -209,7 +259,47 @@ const BookingConfirmation: React.FC = () => {
       .padStart(2, "0")}`;
   };
 
+  const handleJobRequestPayment = async () => {
+    if (!jobRequestCheckout) return;
+    if (paymentMethod === "establishment") {
+      alert("Seleccioná un método de pago online para pagar este presupuesto.");
+      return;
+    }
+
+    try {
+      const paymentResponse = await paymentsService.createPayment({
+        jobRequestId: jobRequestCheckout.requestId,
+        appointmentId: String(jobRequestCheckout.requestId || id || Date.now()),
+        professionalId: jobRequestCheckout.professionalId,
+        clientId: jobRequestCheckout.clientId,
+        amount: Number(jobRequestCheckout.price),
+        netAmount: Number(jobRequestCheckout.price),
+        serviceName: jobRequestCheckout.serviceName,
+        serviceDate: new Date().toISOString(),
+        city: jobRequestCheckout.location,
+        notes: jobRequestCheckout.description,
+      });
+
+      if (!paymentResponse?.preference_url) {
+        throw new Error("No se recibió la URL de pago de Mercado Pago.");
+      }
+
+      window.location.href = paymentResponse.preference_url;
+    } catch (error) {
+      console.error("Error al crear el pago de la solicitud:", error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : "No se pudo iniciar el pago. Intentá nuevamente.",
+      );
+    }
+  };
+
   const handleConfirm = async () => {
+    if (jobRequestCheckout) {
+      await handleJobRequestPayment();
+      return;
+    }
     if (!bookingData) return;
     console.log("🔍 Iniciando confirmación de reserva...");
     console.log("📋 Datos de reserva completos:", bookingData);
@@ -252,13 +342,13 @@ const BookingConfirmation: React.FC = () => {
               clientId,
               amount,
               netAmount,
+              serviceDate: bookingData.date,
             } as const;
 
             console.log("📤 Enviando POST /payments con body:", paymentBody);
 
-            const paymentResponse = await paymentsService.createPayment(
-              paymentBody as any
-            );
+            const paymentResponse =
+              await paymentsService.createPayment(paymentBody);
             console.log("📥 Respuesta de la API de pago:", paymentResponse);
 
             if (paymentResponse?.preference_url) {
@@ -370,17 +460,19 @@ const BookingConfirmation: React.FC = () => {
     }
   };
 
-  if (!bookingData) {
+  if (!bookingData && !jobRequestCheckout) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
         <div className="text-lg mb-4 text-gray-700">
-          No hay datos de reserva
+          {isRequestCheckout
+            ? "No se encontraron los datos del presupuesto"
+            : "No hay datos de reserva"}
         </div>
         <button
-          onClick={() => navigate("/")}
+          onClick={() => navigate(isRequestCheckout ? "/solicitudes" : "/")}
           className="bg-indigo-500 hover:bg-indigo-600 text-white px-6 py-3 rounded-lg cursor-pointer transition"
         >
-          Volver al inicio
+          {isRequestCheckout ? "Volver a solicitudes" : "Volver al inicio"}
         </button>
       </div>
     );
@@ -392,16 +484,26 @@ const BookingConfirmation: React.FC = () => {
       <div className="max-w-5xl mx-auto mb-6 sm:mb-8">
         <div className="flex items-center mb-4 sm:mb-6">
           <button
-            onClick={() => navigate(`/reservar/horario/${id}`)}
+            onClick={() =>
+              navigate(
+                isRequestCheckout ? "/solicitudes" : `/reservar/horario/${id}`,
+              )
+            }
             className="text-2xl bg-none border-none cursor-pointer mr-4 text-gray-600 hover:text-gray-800"
           >
             ←
           </button>
           <div className="text-xs sm:text-sm text-indigo-500">
-            Servicios &gt; Hora &gt; Confirmar
+            {isRequestCheckout
+              ? "Solicitudes > Confirmar pago"
+              : "Servicios > Hora > Confirmar"}
           </div>
           <button
-            onClick={() => navigate(`/profesional/${id}`)}
+            onClick={() =>
+              navigate(
+                isRequestCheckout ? "/solicitudes" : `/profesional/${id}`,
+              )
+            }
             className="text-2xl bg-none border-none cursor-pointer ml-auto text-gray-600 hover:text-gray-800"
           >
             ✕
@@ -652,14 +754,19 @@ const BookingConfirmation: React.FC = () => {
           {/* Professional Info */}
           <div className="flex items-center mb-4 sm:mb-6">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl sm:text-2xl font-bold mr-4 flex-shrink-0">
-              {bookingData.professional.name.charAt(0).toUpperCase()}
+              {(jobRequestCheckout?.professionalName ||
+                bookingData?.professional.name ||
+                "P")
+                .charAt(0)
+                .toUpperCase()}
             </div>
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-gray-800 leading-tight">
-                {bookingData.professional.name}
+                {jobRequestCheckout?.professionalName ||
+                  bookingData?.professional.name}
               </div>
               <div className="text-xs sm:text-sm text-gray-600">
-                {bookingData.professional.city}
+                {jobRequestCheckout?.location || bookingData?.professional.city}
               </div>
             </div>
           </div>
@@ -668,19 +775,54 @@ const BookingConfirmation: React.FC = () => {
           <div className="flex items-start gap-2 mb-4 pb-4 border-b border-gray-100">
             <span className="text-lg flex-shrink-0">📅</span>
             <div className="min-w-0">
-              <div className="text-gray-800">
-                {formatDate(bookingData.date)}
-              </div>
-              <div className="text-xs sm:text-sm text-gray-600">
-                🕐 {bookingData.time}-
-                {calculateEndTime(bookingData.time, bookingData.totalDuration)}{" "}
-                ({bookingData.totalDuration} min)
-              </div>
+              {jobRequestCheckout ? (
+                <>
+                  <div className="text-gray-800">
+                    Servicio acordado por presupuesto
+                  </div>
+                  <div className="text-xs sm:text-sm text-gray-600">
+                    {formatDate(jobRequestCheckout.serviceDate)}
+                  </div>
+                  <div className="mt-1 text-xs sm:text-sm text-gray-600">
+                    📍 {jobRequestCheckout.location}
+                  </div>
+                </>
+              ) : bookingData ? (
+                <>
+                  <div className="text-gray-800">
+                    {formatDate(bookingData.date)}
+                  </div>
+                  <div className="text-xs sm:text-sm text-gray-600">
+                    🕐 {bookingData.time}-
+                    {calculateEndTime(
+                      bookingData.time,
+                      bookingData.totalDuration,
+                    )}{" "}
+                    ({bookingData.totalDuration} min)
+                  </div>
+                </>
+              ) : null}
             </div>
           </div>
 
           {/* Selected Services */}
-          {bookingData.services.map((service) => (
+          {jobRequestCheckout ? (
+            <div className="flex justify-between items-start gap-2 mb-4 pb-4 border-b border-gray-100">
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-gray-800">
+                  {jobRequestCheckout.serviceName}
+                </div>
+                {jobRequestCheckout.description && (
+                  <div className="mt-1 text-xs sm:text-sm text-gray-600">
+                    {jobRequestCheckout.description}
+                  </div>
+                )}
+              </div>
+              <div className="font-semibold text-gray-800 flex-shrink-0">
+                {formatCurrency(jobRequestCheckout.price)}
+              </div>
+            </div>
+          ) : bookingData?.services.map((service) => (
             <div key={service.id} className="flex justify-between items-start gap-2 mb-4 pb-4 border-b border-gray-100 last:border-b-0">
               <div className="flex-1 min-w-0">
                 <div className="font-medium text-gray-800">
@@ -699,19 +841,31 @@ const BookingConfirmation: React.FC = () => {
           {/* Subtotal */}
           <div className="flex justify-between items-center mb-2 text-gray-600">
             <span>Subtotal</span>
-            <span>{bookingData.totalPrice} ARS</span>
+            <span>
+              {jobRequestCheckout
+                ? formatCurrency(jobRequestCheckout.price)
+                : `${bookingData?.totalPrice} ARS`}
+            </span>
           </div>
 
           {/* Total */}
           <div className="flex justify-between items-center text-base sm:text-lg font-bold text-gray-800 mb-2">
             <span>Total</span>
-            <span>{bookingData.totalPrice} ARS</span>
+            <span>
+              {jobRequestCheckout
+                ? formatCurrency(jobRequestCheckout.price)
+                : `${bookingData?.totalPrice} ARS`}
+            </span>
           </div>
 
           {/* Payment Info */}
           <div className="flex justify-between items-center text-xs sm:text-sm text-green-600 font-semibold mb-4 sm:mb-6">
             <span>Pagar ahora</span>
-            <span>0 ARS</span>
+            <span>
+              {jobRequestCheckout
+                ? formatCurrency(jobRequestCheckout.price)
+                : "0 ARS"}
+            </span>
           </div>
 
           {/* Confirm Button */}
@@ -719,7 +873,7 @@ const BookingConfirmation: React.FC = () => {
             onClick={handleConfirm}
             className="w-full bg-gray-800 text-white border-none rounded-lg p-3 sm:p-4 text-base font-semibold cursor-pointer hover:bg-gray-900 transition"
           >
-            Confirmar
+            {jobRequestCheckout ? "Pagar presupuesto" : "Confirmar"}
           </button>
         </div>
       </div>

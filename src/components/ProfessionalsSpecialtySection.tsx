@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import ProfessionalCard from "../professionals/components/ProfessionalCard";
 import type { Professional } from "../professionals/components/ProfessionalCard";
+import { matchesSpecialty } from "../professionals/utils/specialties";
 
 // ✅ MODIFICADO: Añadimos las nuevas props para controlar el botón "Ver más"
 interface ProfessionalsSpecialtySectionProps {
@@ -25,9 +26,11 @@ const ProfessionalsSpecialtySection = ({
   // Esta lógica no cambia: filtra por especialidad la lista que recibe
 
   //Modificado un dia antes, revisar
-const professionalsOfThisSpecialty = allProfessionals
-  .filter((professional) => professional.specialty === specialty)
-  .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+  const professionalsOfThisSpecialty = allProfessionals
+    .filter((professional) =>
+      matchesSpecialty(professional.specialty, specialty),
+    )
+    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
   if (professionalsOfThisSpecialty.length === 0) {
     return null;
   }
