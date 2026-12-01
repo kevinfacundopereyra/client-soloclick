@@ -42,6 +42,8 @@ export const reviewsService = {
     professionalId: string;
     rating: number;
     comment: string;
+    clientId?: string;
+    clientName?: string;
   }) => {
     // Lógica de envío usando Axios (más limpio que fetch)
     const token = authService.getToken();

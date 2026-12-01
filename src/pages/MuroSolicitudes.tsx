@@ -31,6 +31,7 @@ import type {
   JobUrgency,
 } from "../services/jobRequestsService";
 import { authService } from "../services/authService";
+import { reviewsService } from "../services/reviewsService";
 
 const categories: JobCategory[] = [
   "Plomería",
@@ -63,6 +64,12 @@ L.Icon.Default.mergeOptions({
 interface Coordinates {
   lat: number;
   lng: number;
+}
+
+interface RequestToRate {
+  request: JobRequest;
+  acceptedProposal: JobProposal;
+  reviewSubmitted: boolean;
 }
 
 interface CurrentUser {
@@ -374,6 +381,10 @@ function MuroSolicitudes() {
   const [locationMapRequestId, setLocationMapRequestId] = useState("");
   const [locationError, setLocationError] = useState("");
   const [busyAction, setBusyAction] = useState("");
+  const [requestToRate, setRequestToRate] = useState<RequestToRate | null>(null);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
   const [urgencyFilter, setUrgencyFilter] = useState<JobUrgency | "">("");
   const [newRequest, setNewRequest] = useState({
     title: "",
@@ -617,43 +628,80 @@ function MuroSolicitudes() {
       return;
     }
 
-    void (async () => {
-      setBusyAction(`finish-${requestId}`);
-      setError("");
-      setNotice("");
-      try {
-        await updateRequestStatus(requestId, "FINALIZADA");
-        const now = new Date();
-        const serviceDate = new Date(
-          now.getTime() - now.getTimezoneOffset() * 60_000,
-        )
-          .toISOString()
-          .slice(0, 10);
-        const checkoutData = {
-          requestId,
+    setError("");
+    setNotice("");
+    setReviewError("");
+    setReviewRating(0);
+    setReviewComment("");
+    setRequestToRate({ request, acceptedProposal, reviewSubmitted: false });
+  };
+
+  const continueToCheckout = async (submitReview: boolean) => {
+    if (!requestToRate) return;
+
+    const { request, acceptedProposal } = requestToRate;
+    const requestId = getRequestId(request);
+    const acceptedProfessionalId =
+      getProposalProfessionalId(acceptedProposal);
+    if (!requestId || !acceptedProfessionalId) {
+      setReviewError(
+        "No se pudieron identificar la solicitud y el profesional elegido.",
+      );
+      return;
+    }
+
+    setBusyAction(`finish-${requestId}`);
+    setReviewError("");
+    setError("");
+    try {
+      if (submitReview && !requestToRate.reviewSubmitted) {
+        if (!currentUserId) {
+          throw new Error("No se pudo identificar al cliente para guardar la reseña.");
+        }
+        await reviewsService.submitReview({
           professionalId: acceptedProfessionalId,
-          professionalName: getProfessionalName(acceptedProposal),
-          serviceName: request.title,
-          price: Number(acceptedProposal.price),
-          location: request.location,
-          description: request.description,
+          rating: reviewRating,
+          comment: reviewComment.trim(),
           clientId: currentUserId,
-          serviceDate,
-        };
-        localStorage.setItem(
-          "jobRequestCheckoutData",
-          JSON.stringify(checkoutData),
+          clientName: userName || "Cliente",
+        });
+        setRequestToRate((current) =>
+          current ? { ...current, reviewSubmitted: true } : current,
         );
-        navigate(
-          `/reservar/confirmar/${encodeURIComponent(requestId)}?origen=solicitud`,
-          { state: { jobRequestCheckout: checkoutData } },
-        );
-      } catch (actionError) {
-        setError(getErrorMessage(actionError));
-      } finally {
-        setBusyAction("");
       }
-    })();
+
+      await updateRequestStatus(requestId, "FINALIZADA");
+      const now = new Date();
+      const serviceDate = new Date(
+        now.getTime() - now.getTimezoneOffset() * 60_000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      const checkoutData = {
+        requestId,
+        professionalId: acceptedProfessionalId,
+        professionalName: getProfessionalName(acceptedProposal),
+        serviceName: request.title,
+        price: Number(acceptedProposal.price),
+        location: request.location,
+        description: request.description,
+        clientId: currentUserId,
+        serviceDate,
+      };
+      localStorage.setItem(
+        "jobRequestCheckoutData",
+        JSON.stringify(checkoutData),
+      );
+      navigate(
+        `/reservar/confirmar/${encodeURIComponent(requestId)}?origen=solicitud`,
+        { state: { jobRequestCheckout: checkoutData } },
+      );
+      setRequestToRate(null);
+    } catch (actionError) {
+      setReviewError(getErrorMessage(actionError));
+    } finally {
+      setBusyAction("");
+    }
   };
 
   return (
@@ -1241,6 +1289,113 @@ function MuroSolicitudes() {
                 <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50">Cancelar</button>
                 <button disabled={busyAction === "create"} className="rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800 disabled:opacity-60">
                   {busyAction === "create" ? "Publicando..." : "Publicar solicitud"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {requestToRate && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rate-professional-title"
+            className="my-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+          >
+            <h2
+              id="rate-professional-title"
+              className="text-xl font-extrabold text-slate-900"
+            >
+              Calificá el trabajo de{" "}
+              {getProfessionalName(requestToRate.acceptedProposal)}
+            </h2>
+            <form
+              className="mt-5 space-y-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (reviewRating === 0) {
+                  setReviewError("Por favor, seleccioná una calificación de estrellas.");
+                  return;
+                }
+                if (reviewComment.trim().length < 10) {
+                  setReviewError("Tu comentario debe tener al menos 10 caracteres.");
+                  return;
+                }
+                void continueToCheckout(true);
+              }}
+            >
+              <fieldset>
+                <legend className="text-sm font-bold text-slate-700">
+                  Tu calificación
+                </legend>
+                <div className="mt-2 flex gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      aria-label={`${star} ${star === 1 ? "estrella" : "estrellas"}`}
+                      aria-pressed={reviewRating === star}
+                      onClick={() => {
+                        setReviewRating(star);
+                        setReviewError("");
+                      }}
+                      disabled={busyAction.startsWith("finish-")}
+                      className={`text-4xl leading-none transition hover:scale-110 disabled:cursor-not-allowed ${
+                        star <= reviewRating
+                          ? "text-amber-400"
+                          : "text-slate-300"
+                      }`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="block text-sm font-bold text-slate-700">
+                Tu comentario
+                <textarea
+                  rows={4}
+                  value={reviewComment}
+                  onChange={(event) => {
+                    setReviewComment(event.target.value);
+                    setReviewError("");
+                  }}
+                  placeholder="Contanos tu experiencia con el profesional..."
+                  disabled={busyAction.startsWith("finish-")}
+                  className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-violet-500 disabled:bg-slate-50"
+                />
+              </label>
+              {requestToRate.reviewSubmitted && (
+                <p className="text-sm font-semibold text-emerald-700">
+                  La reseña se guardó. Podés continuar al pago.
+                </p>
+              )}
+              {reviewError && (
+                <p role="alert" className="text-sm font-semibold text-red-600">
+                  {reviewError}
+                </p>
+              )}
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={busyAction.startsWith("finish-")}
+                  onClick={() => void continueToCheckout(false)}
+                  className="rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+                >
+                  Omitir e ir directo al pago
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyAction.startsWith("finish-")}
+                  className="rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow transition hover:bg-violet-800 disabled:opacity-60"
+                >
+                  {busyAction.startsWith("finish-")
+                    ? "Procesando..."
+                    : requestToRate.reviewSubmitted
+                      ? "Continuar al pago"
+                      : "Enviar calificación y continuar al pago"}
                 </button>
               </div>
             </form>
