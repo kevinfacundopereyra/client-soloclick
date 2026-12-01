@@ -27,7 +27,6 @@ import type {
   JobCategory,
   JobProposal,
   JobRequest,
-  JobRequestFilters,
   JobRequestStatus,
   JobUrgency,
 } from "../services/jobRequestsService";
@@ -45,7 +44,11 @@ const urgencies: JobUrgency[] = ["Baja", "Media", "Alta", "Urgente"];
 const MENDOZA_CENTER: [number, number] = [-32.976, -68.786];
 const categoryAliases: Record<string, string> = {
   electricista: "electricidad",
+  plomero: "plomeria",
+  barbero: "barberia",
+  peluquero: "peluqueria",
   manicure: "manicura",
+  tecnico: "servicio tecnico",
 };
 
 // Importar los iconos evita que Leaflet intente resolver sus imágenes por URL en Vite.
@@ -353,13 +356,10 @@ function MuroSolicitudes() {
     nestedUser?.id,
     nestedUser?.sub,
   );
-  const professionalSpecialty =
-    firstNonEmptyString(
-      currentUser?.specialty,
-      currentUser?.especialidad,
-      nestedUser?.specialty,
-      nestedUser?.especialidad,
-    ) || "General";
+  const professionalSpecialty = firstNonEmptyString(
+    currentUser?.specialty || currentUser?.especialidad,
+    nestedUser?.specialty || nestedUser?.especialidad,
+  );
   const [clientRequests, setClientRequests] = useState<JobRequest[]>([]);
   const [boardRequests, setBoardRequests] = useState<JobRequest[]>([]);
   const [submittedProposals, setSubmittedProposals] = useState<
@@ -374,10 +374,7 @@ function MuroSolicitudes() {
   const [locationMapRequestId, setLocationMapRequestId] = useState("");
   const [locationError, setLocationError] = useState("");
   const [busyAction, setBusyAction] = useState("");
-  const [filters, setFilters] = useState<JobRequestFilters>({
-    category: "",
-    urgency: "",
-  });
+  const [urgencyFilter, setUrgencyFilter] = useState<JobUrgency | "">("");
   const [newRequest, setNewRequest] = useState({
     title: "",
     category: "Plomería" as JobCategory,
@@ -430,17 +427,23 @@ function MuroSolicitudes() {
     if (isProfessional) void loadBoardRequests();
   }, [isClient, isProfessional, loadBoardRequests, loadClientRequests]);
 
-  const filteredRequests = useMemo(
+  const specialtyRequests = useMemo(
     () =>
       boardRequests.filter(
         (request) =>
           request.status === "ABIERTA" &&
-          (!filters.category ||
-            normalizeCategory(request.category) ===
-              normalizeCategory(filters.category)) &&
-          (!filters.urgency || request.urgency === filters.urgency),
+          !!professionalSpecialty &&
+          normalizeCategory(request.category) ===
+            normalizeCategory(professionalSpecialty),
       ),
-    [boardRequests, filters],
+    [boardRequests, professionalSpecialty],
+  );
+  const filteredRequests = useMemo(
+    () =>
+      specialtyRequests.filter(
+        (request) => !urgencyFilter || request.urgency === urgencyFilter,
+      ),
+    [specialtyRequests, urgencyFilter],
   );
   const assignedRequests = useMemo(
     () =>
@@ -978,22 +981,14 @@ function MuroSolicitudes() {
               <p className="mt-1 text-sm text-slate-500">Encontrá trabajos activos y enviá tu propuesta directamente.</p>
             </div>
             <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
-              <label className="flex flex-1 items-center gap-3 text-sm font-semibold text-slate-600">
-                Categoría
-                <select
-                  value={filters.category || ""}
-                  onChange={(event) => setFilters({ ...filters, category: event.target.value as JobCategory | "" })}
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-violet-500"
-                >
-                  <option value="">Todas</option>
-                  {categories.map((category) => <option key={category}>{category}</option>)}
-                </select>
-              </label>
+              <span className="flex-1 rounded-xl bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-700">
+                Mostrando trabajos de: {professionalSpecialty || "tu especialidad"}
+              </span>
               <label className="flex flex-1 items-center gap-3 text-sm font-semibold text-slate-600">
                 Urgencia
                 <select
-                  value={filters.urgency || ""}
-                  onChange={(event) => setFilters({ ...filters, urgency: event.target.value as JobUrgency | "" })}
+                  value={urgencyFilter}
+                  onChange={(event) => setUrgencyFilter(event.target.value as JobUrgency | "")}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-violet-500"
                 >
                   <option value="">Todas</option>
@@ -1001,18 +996,26 @@ function MuroSolicitudes() {
                 </select>
               </label>
               <button
-                onClick={() => setFilters({ category: "", urgency: "" })}
+                onClick={() => setUrgencyFilter("")}
                 className="rounded-xl px-3 py-2.5 text-sm font-bold text-violet-700 hover:bg-violet-50"
               >
-                Limpiar filtros
+                Limpiar urgencia
               </button>
             </div>
             {loadingBoard ? (
               <LoadingState />
             ) : filteredRequests.length === 0 ? (
               <EmptyState
-                title={boardRequests.some((request) => request.status === "ABIERTA") ? "No hay resultados con esos filtros" : "No hay trabajos abiertos por ahora"}
-                message={boardRequests.some((request) => request.status === "ABIERTA") ? "Probá cambiar o quitar los filtros." : "Cuando se publiquen nuevas solicitudes, las vas a encontrar acá."}
+                title={
+                  specialtyRequests.length > 0
+                    ? "No hay resultados con esos filtros"
+                    : `No hay trabajos disponibles de ${professionalSpecialty || "tu especialidad"} por ahora`
+                }
+                message={
+                  specialtyRequests.length > 0
+                    ? "Probá cambiar o quitar el filtro de urgencia."
+                    : "Cuando se publiquen nuevas solicitudes, las vas a encontrar acá."
+                }
               />
             ) : (
               <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
