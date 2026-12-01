@@ -777,7 +777,7 @@ const ProfilePage: React.FC = () => {
             >
               <div>
                 <h3 style={{ margin: 0, color: "#4c1d95" }}>
-                  Galería de mi Local y Trabajos
+                  Fotos de mi local y trabajos
                 </h3>
                 <p style={{ margin: "0.4rem 0 0", color: "#64748b" }}>
                   Estas fotos también se muestran en tu perfil público.
@@ -807,7 +807,7 @@ const ProfilePage: React.FC = () => {
               >
                 {gallerySaving
                   ? "Guardando..."
-                  : "+ Subir fotos del local o trabajos"}
+                  : "+ Agregar fotos"}
               </button>
             </div>
 
