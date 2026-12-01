@@ -45,6 +45,7 @@ export interface ProfessionalProfileData {
   workingHours?: WorkingHours;
   images?: string[];
   avatarUrl?: string;
+  profileImage?: string;
   isProfileComplete?: boolean;
 }
 
@@ -59,12 +60,16 @@ class ProfileService {
    * Actualiza el avatar del usuario autenticado.
    */
   async updateAvatar(
-    userType: "user" | "professional",
-    avatarUrl: string,
+    userType: "user" | "professional" | "profesional",
+    imageData: string,
   ): Promise<unknown> {
-    const endpoint =
-      userType === "professional" ? "/professionals/profile" : "/users/profile";
-    const response = await api.patch(endpoint, { avatarUrl });
+    const isProfessional =
+      userType === "professional" || userType === "profesional";
+    const endpoint = isProfessional
+      ? "/professionals/profile"
+      : "/users/profile";
+    const imageField = isProfessional ? "profileImage" : "avatarUrl";
+    const response = await api.patch(endpoint, { [imageField]: imageData });
     return response.data;
   }
 

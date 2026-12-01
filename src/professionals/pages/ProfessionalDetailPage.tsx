@@ -313,9 +313,9 @@ const ProfessionalDetailPage: React.FC = () => {
                 overflow: "hidden",
               }}
             >
-              {professional.avatarUrl ? (
+              {professional.profileImage || professional.avatarUrl ? (
                 <img
-                  src={professional.avatarUrl}
+                  src={professional.profileImage || professional.avatarUrl}
                   alt={`Foto de ${professional.name}`}
                   style={{
                     width: "100%",

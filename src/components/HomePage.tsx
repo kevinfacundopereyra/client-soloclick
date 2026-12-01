@@ -160,7 +160,7 @@ const HomePage = () => {
             <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto justify-center">
               <UserProfile
                 name={user.name || "Usuario"}
-                avatarUrl={user.avatarUrl}
+                avatarUrl={user.profileImage || user.avatarUrl}
               />
               <button
                 onClick={handleLogout}

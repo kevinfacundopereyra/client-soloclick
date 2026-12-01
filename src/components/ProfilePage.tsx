@@ -12,9 +12,11 @@ export interface User {
   email: string;
   phone?: string;
   city?: string;
-  userType: "user" | "professional";
+  userType: "user" | "professional" | "profesional";
   specialty?: string;
   avatarUrl?: string;
+  profileImage?: string;
+  images?: string[];
 }
 
 const ProfilePage: React.FC = () => {
@@ -23,6 +25,10 @@ const ProfilePage: React.FC = () => {
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarError, setAvatarError] = useState("");
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [gallerySaving, setGallerySaving] = useState(false);
+  const [galleryError, setGalleryError] = useState("");
+  const galleryInputRef = useRef<HTMLInputElement>(null);
   const { paymentMethods, featuredPayments, isFeatured, toggleFeatured } =
     useFeaturedPayments();
 
@@ -47,6 +53,23 @@ const ProfilePage: React.FC = () => {
     }
 
     setUser(userData);
+    const userIsProfessional =
+      userData?.userType === "professional" ||
+      userData?.userType === "profesional";
+    if (userIsProfessional) {
+      let isCurrent = true;
+      void profileService.getProfile().then((response) => {
+        if (!isCurrent) return;
+        if (response.success) {
+          setGalleryImages(response.profile?.images ?? []);
+        } else {
+          setGalleryError(response.message);
+        }
+      });
+      return () => {
+        isCurrent = false;
+      };
+    }
   }, [navigate]);
 
   const handleAvatarChange = async (
@@ -76,19 +99,38 @@ const ProfilePage: React.FC = () => {
         );
       }
 
-      const updatedProfile = [
-        responseData.user,
-        responseData.professional,
-        responseData.profile,
-      ].find(
+      const updatedProfile = (
+        user.userType === "user"
+          ? [responseData.user, responseData.profile, responseData.professional]
+          : [
+              responseData.professional,
+              responseData.profile,
+              responseData.user,
+            ]
+      ).find(
         (value): value is Record<string, unknown> =>
           !!value && typeof value === "object",
       );
+      const savedProfileImage =
+        updatedProfile?.profileImage ??
+        responseData.profileImage ??
+        updatedProfile?.avatarUrl ??
+        responseData.avatarUrl;
       const savedAvatarUrl =
-        updatedProfile?.avatarUrl ?? responseData.avatarUrl;
+        updatedProfile?.avatarUrl ??
+        responseData.avatarUrl ??
+        (typeof savedProfileImage === "string" ? savedProfileImage : avatarUrl);
       const updatedUser = authService.updateCurrentUser({
-        avatarUrl:
-          typeof savedAvatarUrl === "string" ? savedAvatarUrl : avatarUrl,
+        ...(updatedProfile ?? {}),
+        avatarUrl: savedAvatarUrl,
+        ...(user.userType !== "user"
+          ? {
+              profileImage:
+                typeof savedProfileImage === "string"
+                  ? savedProfileImage
+                  : avatarUrl,
+            }
+          : {}),
       });
       setUser(updatedUser as User);
     } catch (uploadError) {
@@ -102,13 +144,69 @@ const ProfilePage: React.FC = () => {
     }
   };
 
+  const saveGalleryImages = async (images: string[]) => {
+    const response = await profileService.updateProfileImages(images);
+    if (!response.success) {
+      throw new Error(response.message || "No se pudo actualizar la galería.");
+    }
+    const savedImages = response.profile?.images ?? images;
+    setGalleryImages(savedImages);
+    const updatedUser = authService.updateCurrentUser({ images: savedImages });
+    setUser(updatedUser as User);
+  };
+
+  const handleGalleryUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (!files.length) return;
+
+    setGallerySaving(true);
+    setGalleryError("");
+    try {
+      const compressedImages = await Promise.all(
+        files.map((file) => compressImageToBase64(file)),
+      );
+      await saveGalleryImages([...galleryImages, ...compressedImages]);
+    } catch (uploadError) {
+      setGalleryError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "No se pudieron guardar las fotos.",
+      );
+    } finally {
+      setGallerySaving(false);
+    }
+  };
+
+  const handleGalleryDelete = async (imageIndex: number) => {
+    if (gallerySaving) return;
+    setGallerySaving(true);
+    setGalleryError("");
+    try {
+      await saveGalleryImages(
+        galleryImages.filter((_, index) => index !== imageIndex),
+      );
+    } catch (updateError) {
+      setGalleryError(
+        updateError instanceof Error
+          ? updateError.message
+          : "No se pudo eliminar la foto.",
+      );
+    } finally {
+      setGallerySaving(false);
+    }
+  };
+
   const handleLogout = () => {
     authService.logout();
     navigate("/");
   };
 
   // ✅ Verificar isProfessional con logs adicionales
-  const isProfessional = user?.userType === "professional";
+  const isProfessional =
+    user?.userType === "professional" || user?.userType === "profesional";
 
   // MÁS LOGS para debugging
   /*   console.log("🔍 Variable isProfessional:", isProfessional);
@@ -207,9 +305,9 @@ const ProfilePage: React.FC = () => {
               margin: "0 auto 1rem",
             }}
           >
-            {user.avatarUrl ? (
+            {user.profileImage || user.avatarUrl ? (
               <img
-                src={user.avatarUrl}
+                src={user.profileImage || user.avatarUrl}
                 alt={`Foto de perfil de ${user.name}`}
                 style={{
                   width: "100%",
@@ -294,7 +392,8 @@ const ProfilePage: React.FC = () => {
           >
             {user.userType === "user"
               ? "Cliente"
-              : user.userType === "professional"
+              : user.userType === "professional" ||
+                  user.userType === "profesional"
               ? "Profesional"
               : `Tipo: ${user.userType}`}
           </div>
@@ -653,6 +752,149 @@ const ProfilePage: React.FC = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {isProfessional && (
+          <section
+            style={{
+              marginBottom: "1.5rem",
+              padding: "1.5rem",
+              borderRadius: "12px",
+              border: "1px solid #ddd6fe",
+              background: "white",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "1rem",
+                flexWrap: "wrap",
+                marginBottom: "1rem",
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, color: "#4c1d95" }}>
+                  Galería de mi Local y Trabajos
+                </h3>
+                <p style={{ margin: "0.4rem 0 0", color: "#64748b" }}>
+                  Estas fotos también se muestran en tu perfil público.
+                </p>
+              </div>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleGalleryUpload}
+                style={{ display: "none" }}
+              />
+              <button
+                type="button"
+                disabled={gallerySaving}
+                onClick={() => galleryInputRef.current?.click()}
+                style={{
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "0.7rem 1rem",
+                  color: "white",
+                  background: gallerySaving ? "#94a3b8" : "#6d28d9",
+                  fontWeight: 700,
+                  cursor: gallerySaving ? "wait" : "pointer",
+                }}
+              >
+                {gallerySaving
+                  ? "Guardando..."
+                  : "+ Subir fotos del local o trabajos"}
+              </button>
+            </div>
+
+            {galleryError && (
+              <p
+                role="alert"
+                style={{
+                  margin: "0 0 1rem",
+                  borderRadius: "8px",
+                  padding: "0.75rem",
+                  background: "#fef2f2",
+                  color: "#b91c1c",
+                }}
+              >
+                {galleryError}
+              </p>
+            )}
+
+            {galleryImages.length > 0 ? (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+                  gap: "0.75rem",
+                }}
+              >
+                {galleryImages.map((image, index) => (
+                  <div
+                    key={`${index}-${image.slice(0, 20)}`}
+                    style={{
+                      position: "relative",
+                      overflow: "hidden",
+                      aspectRatio: "1",
+                      borderRadius: "10px",
+                      border: "1px solid #e2e8f0",
+                      background: "#f1f5f9",
+                    }}
+                  >
+                    <img
+                      src={image}
+                      alt={`Foto del local o trabajo ${index + 1}`}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Eliminar foto ${index + 1}`}
+                      title="Eliminar"
+                      disabled={gallerySaving}
+                      onClick={() => void handleGalleryDelete(index)}
+                      style={{
+                        position: "absolute",
+                        top: "0.5rem",
+                        right: "0.5rem",
+                        width: "32px",
+                        height: "32px",
+                        border: "none",
+                        borderRadius: "50%",
+                        background: "rgba(15, 23, 42, 0.75)",
+                        color: "white",
+                        fontSize: "1.1rem",
+                        cursor: gallerySaving ? "wait" : "pointer",
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p
+                style={{
+                  margin: 0,
+                  border: "1px dashed #cbd5e1",
+                  borderRadius: "10px",
+                  padding: "1.5rem",
+                  color: "#64748b",
+                  textAlign: "center",
+                }}
+              >
+                Todavía no agregaste fotos a tu galería.
+              </p>
+            )}
+          </section>
         )}
 
         {/* Si NO es profesional, mostrar mensaje explicativo */}

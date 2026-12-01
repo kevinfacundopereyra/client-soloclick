@@ -25,6 +25,7 @@ export interface Professional {
   description?: string;
   address?: string;
   avatarUrl?: string;
+  profileImage?: string;
   images?: string[];
   workingHours?: string;
   services?: string[];
@@ -156,9 +157,9 @@ const ProfessionalCard: React.FC<ProfessionalCardProps> = ({
           marginBottom: "0.75rem",
         }}
       >
-        {professional.avatarUrl ? (
+        {professional.profileImage || professional.avatarUrl ? (
           <img
-            src={professional.avatarUrl}
+            src={professional.profileImage || professional.avatarUrl}
             alt={`Foto de ${professional.name}`}
             style={{
               width: 56,
