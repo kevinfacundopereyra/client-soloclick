@@ -244,14 +244,13 @@ const ProfessionalDetailPage: React.FC = () => {
                 overflow: "hidden",
               }}
             >
-              {professional.profileImage || professional.avatarUrl ? (
+              {professional.profileImage ? (
                 <img
-                  src={professional.profileImage || professional.avatarUrl}
-                  alt={`Foto de ${professional.name}`}
+                  src={professional.profileImage}
+                  alt={professional.name}
+                  className="h-full w-full rounded-full object-cover"
                   style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
+                    display: "block",
                   }}
                 />
               ) : (

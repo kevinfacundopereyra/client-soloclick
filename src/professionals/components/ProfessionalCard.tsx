@@ -157,24 +157,18 @@ const ProfessionalCard: React.FC<ProfessionalCardProps> = ({
           marginBottom: "0.75rem",
         }}
       >
-        {professional.profileImage || professional.avatarUrl ? (
+        {professional.profileImage ? (
           <img
-            src={professional.profileImage || professional.avatarUrl}
-            alt={`Foto de ${professional.name}`}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: "50%",
-              objectFit: "cover",
-              flexShrink: 0,
-            }}
+            src={professional.profileImage}
+            alt={professional.name}
+            className="h-12 w-12 shrink-0 rounded-full object-cover"
           />
         ) : (
           <div
             aria-hidden="true"
             style={{
-              width: 56,
-              height: 56,
+              width: 48,
+              height: 48,
               borderRadius: "50%",
               flexShrink: 0,
               display: "flex",
