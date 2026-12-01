@@ -55,6 +55,34 @@ export interface ProfileResponse {
   profile?: ProfessionalProfileData;
 }
 
+interface ProfileEndpointData extends ProfessionalProfileData {
+  success?: boolean;
+  message?: string;
+  profile?: ProfessionalProfileData;
+  professional?: ProfessionalProfileData;
+}
+
+interface ProfileEndpointResponse extends ProfileEndpointData {
+  data?: ProfileEndpointData;
+}
+
+const normalizeProfileResponse = (
+  data: ProfileEndpointResponse,
+  defaultMessage = "Perfil obtenido exitosamente",
+): ProfileResponse => {
+  const payload = data.data ?? data;
+  return {
+    success: data.success !== false && payload.success !== false,
+    message: data.message ?? payload.message ?? defaultMessage,
+    profile:
+      data.profile ??
+      data.professional ??
+      payload.profile ??
+      payload.professional ??
+      payload,
+  };
+};
+
 class ProfileService {
   /**
    * Actualiza el avatar del usuario autenticado.
@@ -68,8 +96,7 @@ class ProfileService {
     const endpoint = isProfessional
       ? "/professionals/profile"
       : "/users/profile";
-    const imageField = isProfessional ? "profileImage" : "avatarUrl";
-    const response = await api.patch(endpoint, { [imageField]: imageData });
+    const response = await api.patch(endpoint, { profileImage: imageData });
     return response.data;
   }
 
@@ -77,22 +104,14 @@ class ProfileService {
    * Reemplaza la galería de imágenes del perfil profesional.
    */
   async updateProfileImages(images: string[]): Promise<ProfileResponse> {
-    const response = await api.patch<{
-      success?: boolean;
-      message?: string;
-      profile?: ProfessionalProfileData;
-      professional?: ProfessionalProfileData;
-      images?: string[];
-    }>("/professionals/profile", { images });
-    return {
-      success: response.data.success !== false,
-      message:
-        response.data.message || "Galería actualizada exitosamente",
-      profile:
-        response.data.profile ??
-        response.data.professional ??
-        (response.data.images ? { images: response.data.images } : undefined),
-    };
+    const response = await api.patch<ProfileEndpointResponse>(
+      "/professionals/profile",
+      { images },
+    );
+    return normalizeProfileResponse(
+      response.data,
+      "Galería actualizada exitosamente",
+    );
   }
 
   /**
@@ -100,12 +119,10 @@ class ProfileService {
    */
   async getProfile(): Promise<ProfileResponse> {
     try {
-      const response = await api.get('/professionals/profile');
-      return {
-        success: true,
-        message: 'Perfil obtenido exitosamente',
-        profile: response.data.profile
-      };
+      const response = await api.get<ProfileEndpointResponse>(
+        "/professionals/profile",
+      );
+      return normalizeProfileResponse(response.data);
     } catch (error: any) {
       console.error('Error al obtener perfil:', error);
       return {

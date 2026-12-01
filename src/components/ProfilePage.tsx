@@ -57,11 +57,12 @@ const ProfilePage: React.FC = () => {
       userData?.userType === "professional" ||
       userData?.userType === "profesional";
     if (userIsProfessional) {
+      setGalleryImages(userData.images ?? []);
       let isCurrent = true;
       void profileService.getProfile().then((response) => {
         if (!isCurrent) return;
         if (response.success) {
-          setGalleryImages(response.profile?.images ?? []);
+          setGalleryImages(response.profile?.images ?? userData.images ?? []);
         } else {
           setGalleryError(response.message);
         }
@@ -112,25 +113,19 @@ const ProfilePage: React.FC = () => {
           !!value && typeof value === "object",
       );
       const savedProfileImage =
-        updatedProfile?.profileImage ??
-        responseData.profileImage ??
-        updatedProfile?.avatarUrl ??
-        responseData.avatarUrl;
-      const savedAvatarUrl =
-        updatedProfile?.avatarUrl ??
-        responseData.avatarUrl ??
-        (typeof savedProfileImage === "string" ? savedProfileImage : avatarUrl);
+        [
+          updatedProfile?.profileImage,
+          responseData.profileImage,
+          updatedProfile?.avatarUrl,
+          responseData.avatarUrl,
+        ].find(
+          (value): value is string =>
+            typeof value === "string" && value.trim().length > 0,
+        ) ?? avatarUrl;
       const updatedUser = authService.updateCurrentUser({
         ...(updatedProfile ?? {}),
-        avatarUrl: savedAvatarUrl,
-        ...(user.userType !== "user"
-          ? {
-              profileImage:
-                typeof savedProfileImage === "string"
-                  ? savedProfileImage
-                  : avatarUrl,
-            }
-          : {}),
+        profileImage: savedProfileImage,
+        avatarUrl: savedProfileImage,
       });
       setUser(updatedUser as User);
     } catch (uploadError) {
