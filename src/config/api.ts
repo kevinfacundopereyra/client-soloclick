@@ -2,7 +2,7 @@
 const API_BASE_URL = "https://api-soloclick-wuxn.onrender.com";
 export const API_CONFIG = {
   BASE_URL: API_BASE_URL,
-  TIMEOUT: 10000, // 10 segundos
+  TIMEOUT: 60000, // 60 segundos
 
   // Endpoints
   ENDPOINTS: {
