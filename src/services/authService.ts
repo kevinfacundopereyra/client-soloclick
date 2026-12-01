@@ -90,6 +90,22 @@ export const authService = {
     api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
   },
 
+  updateCurrentUser: (updates: Record<string, unknown>) => {
+    const currentUser = authService.getCurrentUser();
+    if (!currentUser) {
+      throw new Error("No hay una sesión de usuario activa.");
+    }
+
+    const updatedUser = {
+      ...currentUser,
+      ...updates,
+      userType: normalizeUserType({ ...currentUser, ...updates }),
+    };
+    localStorage.setItem("user", JSON.stringify(updatedUser));
+    window.dispatchEvent(new Event("storage"));
+    return updatedUser;
+  },
+
   // ✅ Obtener usuario actual
   getCurrentUser: () => {
     const userData = localStorage.getItem("user");

@@ -39,19 +39,57 @@ export interface ProfileData {
   images?: string[];
 }
 
+export interface ProfessionalProfileData {
+  description?: string;
+  address?: string;
+  workingHours?: WorkingHours;
+  images?: string[];
+  avatarUrl?: string;
+  isProfileComplete?: boolean;
+}
+
 export interface ProfileResponse {
   success: boolean;
   message: string;
-  profile?: {
-    description: string;
-    address: string;
-    workingHours: WorkingHours;
-    images: string[];
-    isProfileComplete: boolean;
-  };
+  profile?: ProfessionalProfileData;
 }
 
 class ProfileService {
+  /**
+   * Actualiza el avatar del usuario autenticado.
+   */
+  async updateAvatar(
+    userType: "user" | "professional",
+    avatarUrl: string,
+  ): Promise<unknown> {
+    const endpoint =
+      userType === "professional" ? "/professionals/profile" : "/users/profile";
+    const response = await api.patch(endpoint, { avatarUrl });
+    return response.data;
+  }
+
+  /**
+   * Reemplaza la galería de imágenes del perfil profesional.
+   */
+  async updateProfileImages(images: string[]): Promise<ProfileResponse> {
+    const response = await api.patch<{
+      success?: boolean;
+      message?: string;
+      profile?: ProfessionalProfileData;
+      professional?: ProfessionalProfileData;
+      images?: string[];
+    }>("/professionals/profile", { images });
+    return {
+      success: response.data.success !== false,
+      message:
+        response.data.message || "Galería actualizada exitosamente",
+      profile:
+        response.data.profile ??
+        response.data.professional ??
+        (response.data.images ? { images: response.data.images } : undefined),
+    };
+  }
+
   /**
    * Obtiene el perfil del profesional logueado
    */

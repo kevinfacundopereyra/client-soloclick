@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import authService from "../services/authService"; // ✅ Import correcto
 import useFeaturedPayments from "../hooks/useFeaturedPayments";
 import paymentMethodsService from "../services/paymentMethodsService";
+import profileService from "../services/profileService";
+import { compressImageToBase64 } from "../utils/imageUtils";
 
 export interface User {
   _id: string;
@@ -17,7 +19,10 @@ export interface User {
 
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const { paymentMethods, featuredPayments, isFeatured, toggleFeatured } =
     useFeaturedPayments();
 
@@ -43,6 +48,59 @@ const ProfilePage: React.FC = () => {
 
     setUser(userData);
   }, [navigate]);
+
+  const handleAvatarChange = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !user) return;
+
+    setAvatarUploading(true);
+    setAvatarError("");
+    try {
+      const avatarUrl = await compressImageToBase64(file);
+      const response = await profileService.updateAvatar(
+        user.userType,
+        avatarUrl,
+      );
+      const responseData =
+        response && typeof response === "object"
+          ? (response as Record<string, unknown>)
+          : {};
+      if (responseData.success === false) {
+        throw new Error(
+          typeof responseData.message === "string"
+            ? responseData.message
+            : "No se pudo actualizar la foto de perfil.",
+        );
+      }
+
+      const updatedProfile = [
+        responseData.user,
+        responseData.professional,
+        responseData.profile,
+      ].find(
+        (value): value is Record<string, unknown> =>
+          !!value && typeof value === "object",
+      );
+      const savedAvatarUrl =
+        updatedProfile?.avatarUrl ?? responseData.avatarUrl;
+      const updatedUser = authService.updateCurrentUser({
+        avatarUrl:
+          typeof savedAvatarUrl === "string" ? savedAvatarUrl : avatarUrl,
+      });
+      setUser(updatedUser as User);
+    } catch (uploadError) {
+      setAvatarError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "No se pudo actualizar la foto de perfil.",
+      );
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
 
   const handleLogout = () => {
     authService.logout();
@@ -141,20 +199,86 @@ const ProfilePage: React.FC = () => {
       >
         {/* Avatar and Name */}
         <div style={{ textAlign: "center", marginBottom: "2rem" }}>
-          <img
-            src={
-              user.avatarUrl ||
-              `https://ui-avatars.com/api/?name=${user.name}&background=667eea&color=fff&size=120`
-            }
-            alt="avatar"
+          <div
             style={{
+              position: "relative",
               width: 120,
               height: 120,
-              borderRadius: "50%",
-              marginBottom: "1rem",
-              border: "4px solid #667eea",
+              margin: "0 auto 1rem",
             }}
-          />
+          >
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={`Foto de perfil de ${user.name}`}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  borderRadius: "50%",
+                  objectFit: "cover",
+                  border: "4px solid #667eea",
+                }}
+              />
+            ) : (
+              <div
+                aria-label={`Iniciales de ${user.name}`}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  borderRadius: "50%",
+                  border: "4px solid #667eea",
+                  background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                  color: "white",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "2rem",
+                  fontWeight: "bold",
+                }}
+              >
+                {user.name
+                  ?.trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((part) => part.charAt(0).toUpperCase())
+                  .join("") || "U"}
+              </div>
+            )}
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarChange}
+              style={{ display: "none" }}
+            />
+            <button
+              type="button"
+              title="Cambiar foto"
+              aria-label="Cambiar foto"
+              disabled={avatarUploading}
+              onClick={() => avatarInputRef.current?.click()}
+              style={{
+                position: "absolute",
+                right: 0,
+                bottom: 0,
+                width: 40,
+                height: 40,
+                border: "2px solid white",
+                borderRadius: "50%",
+                background: avatarUploading ? "#94a3b8" : "#6d28d9",
+                color: "white",
+                cursor: avatarUploading ? "wait" : "pointer",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+              }}
+            >
+              {avatarUploading ? "…" : "📷"}
+            </button>
+          </div>
+          {avatarError && (
+            <p role="alert" style={{ color: "#b91c1c", margin: "0 0 1rem" }}>
+              {avatarError}
+            </p>
+          )}
           <div
             style={{ fontSize: "1.8rem", fontWeight: "bold", color: "#2d3748" }}
           >

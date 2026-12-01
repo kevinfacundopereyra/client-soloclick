@@ -24,6 +24,8 @@ export interface Professional {
   // Campos adicionales que pueden venir del backend
   description?: string;
   address?: string;
+  avatarUrl?: string;
+  images?: string[];
   workingHours?: string;
   services?: string[];
   createdAt?: string;
@@ -146,7 +148,52 @@ const ProfessionalCard: React.FC<ProfessionalCardProps> = ({
 
   return (
     <div style={cardStyle}>
-      <h3 style={titleStyle}>{professional.name}</h3>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "0.75rem",
+          marginBottom: "0.75rem",
+        }}
+      >
+        {professional.avatarUrl ? (
+          <img
+            src={professional.avatarUrl}
+            alt={`Foto de ${professional.name}`}
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: "50%",
+              objectFit: "cover",
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: "50%",
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "white",
+              fontWeight: "bold",
+              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+            }}
+          >
+            {professional.name
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part.charAt(0).toUpperCase())
+              .join("") || "P"}
+          </div>
+        )}
+        <h3 style={titleStyle}>{professional.name}</h3>
+      </div>
       <div style={infoStyle}>
         <strong>Especialidad:</strong> {professional.specialty}
       </div>

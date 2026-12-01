@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { fetchProfessionalById } from "../services/professionalsService";
 import { servicesService } from "../../services/servicesService";
@@ -6,6 +6,8 @@ import type { Professional } from "../components/ProfessionalCard";
 import type { Service } from "../../services/servicesService";
 import { authService } from "../../services/authService"; // Importación de tu servicio de autenticación
 import { API_CONFIG } from "../../config/api"; // Importación de configuración de API
+import profileService from "../../services/profileService";
+import { compressImageToBase64 } from "../../utils/imageUtils";
 
 // 🚨 NUEVOS IMPORTS para reseñas
 import type { Review as ReviewType } from "../../services/reviewsService";
@@ -24,6 +26,12 @@ const ProfessionalDetailPage: React.FC = () => {
 
   // 🚨 ESTADO PARA LAS RESEÑAS
   const [reviews, setReviews] = useState<ReviewType[]>([]);
+  const [gallerySaving, setGallerySaving] = useState(false);
+  const [galleryError, setGalleryError] = useState("");
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState<string | null>(
+    null,
+  );
+  const galleryInputRef = useRef<HTMLInputElement>(null);
 
   // 🚨 FUNCIÓN UNIFICADA PARA CARGAR TODOS LOS DATOS (usamos useCallback para eficiencia)
   const loadProfessionalData = useCallback(async () => {
@@ -109,6 +117,70 @@ const ProfessionalDetailPage: React.FC = () => {
 
   const handleBookService = () => {
     navigate(`/reservar/servicios/${id}`);
+  };
+
+  const currentUser = authService.getCurrentUser();
+  const currentUserId = currentUser?._id || currentUser?.id || currentUser?.userId;
+  const professionalId = professional?._id || professional?.id;
+  const isProfileOwner =
+    currentUser?.userType === "professional" &&
+    !!currentUserId &&
+    !!professionalId &&
+    String(currentUserId) === String(professionalId);
+
+  const persistGalleryImages = async (images: string[]) => {
+    const response = await profileService.updateProfileImages(images);
+    if (!response.success) {
+      throw new Error(response.message || "No se pudo actualizar la galería.");
+    }
+    const savedImages = response.profile?.images ?? images;
+    setProfessional((current) =>
+      current ? { ...current, images: savedImages } : current,
+    );
+  };
+
+  const handleGalleryFiles = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (!files.length || !professional || !isProfileOwner) return;
+
+    setGallerySaving(true);
+    setGalleryError("");
+    try {
+      const newImages = await Promise.all(
+        files.map((file) => compressImageToBase64(file)),
+      );
+      await persistGalleryImages([...(professional.images ?? []), ...newImages]);
+    } catch (uploadError) {
+      setGalleryError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "No se pudieron guardar las imágenes.",
+      );
+    } finally {
+      setGallerySaving(false);
+    }
+  };
+
+  const handleRemoveGalleryImage = async (imageIndex: number) => {
+    if (!professional || !isProfileOwner || gallerySaving) return;
+    setGallerySaving(true);
+    setGalleryError("");
+    try {
+      await persistGalleryImages(
+        (professional.images ?? []).filter((_, index) => index !== imageIndex),
+      );
+    } catch (updateError) {
+      setGalleryError(
+        updateError instanceof Error
+          ? updateError.message
+          : "No se pudo eliminar la imagen.",
+      );
+    } finally {
+      setGallerySaving(false);
+    }
   };
 
   if (loading) {
@@ -226,6 +298,7 @@ const ProfessionalDetailPage: React.FC = () => {
             </button>
             <div
               style={{
+                position: "relative",
                 width: "80px",
                 height: "80px",
                 borderRadius: "50%",
@@ -237,9 +310,22 @@ const ProfessionalDetailPage: React.FC = () => {
                 fontSize: "2rem",
                 fontWeight: "bold",
                 marginBottom: "1rem",
+                overflow: "hidden",
               }}
             >
-              {professional.name.substring(0, 2).toUpperCase()}
+              {professional.avatarUrl ? (
+                <img
+                  src={professional.avatarUrl}
+                  alt={`Foto de ${professional.name}`}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                  }}
+                />
+              ) : (
+                professional.name.substring(0, 2).toUpperCase()
+              )}
             </div>
             <h1 style={{ fontSize: "2rem", margin: "0 0 0.5rem 0" }}>
               {professional.name}
@@ -279,6 +365,94 @@ const ProfessionalDetailPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {(isProfileOwner || (professional.images?.length ?? 0) > 0) && (
+              <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-slate-900">
+                      {isProfileOwner
+                        ? "Fotos de mi local y trabajos"
+                        : "Nuestro local y trabajos realizados"}
+                    </h2>
+                    {isProfileOwner && (
+                      <p className="mt-1 text-sm text-slate-500">
+                        Mostrá tu espacio y algunos de tus trabajos.
+                      </p>
+                    )}
+                  </div>
+                  {isProfileOwner && (
+                    <>
+                      <input
+                        ref={galleryInputRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleGalleryFiles}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={gallerySaving}
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-violet-800 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {gallerySaving ? "Guardando..." : "+ Agregar fotos"}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {galleryError && (
+                  <p
+                    role="alert"
+                    className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  >
+                    {galleryError}
+                  </p>
+                )}
+
+                {(professional.images?.length ?? 0) > 0 ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {professional.images?.map((image, index) => (
+                      <div
+                        key={`${index}-${image.slice(0, 24)}`}
+                        className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm"
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Ampliar foto ${index + 1}`}
+                          onClick={() => setSelectedGalleryImage(image)}
+                          className="block aspect-square w-full overflow-hidden"
+                        >
+                          <img
+                            src={image}
+                            alt={`Local o trabajo realizado ${index + 1}`}
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          />
+                        </button>
+                        {isProfileOwner && (
+                          <button
+                            type="button"
+                            disabled={gallerySaving}
+                            onClick={() => void handleRemoveGalleryImage(index)}
+                            className="absolute right-2 top-2 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-red-600 disabled:opacity-60"
+                          >
+                            Eliminar
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  isProfileOwner && (
+                    <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+                      Todavía no agregaste fotos a tu galería.
+                    </p>
+                  )
+                )}
+              </section>
+            )}
 
             {/* Sección de Servicios Disponibles (sin cambios) */}
             <div style={{ marginBottom: "2rem" }}>
@@ -436,6 +610,38 @@ const ProfessionalDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+      {selectedGalleryImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelectedGalleryImage(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Foto ampliada"
+            className="relative max-h-full max-w-5xl"
+          >
+            <button
+              type="button"
+              aria-label="Cerrar foto ampliada"
+              onClick={() => setSelectedGalleryImage(null)}
+              className="absolute -right-2 -top-2 z-10 rounded-full bg-white px-3 py-1 text-xl font-bold text-slate-800 shadow-lg hover:bg-slate-100"
+            >
+              ×
+            </button>
+            <img
+              src={selectedGalleryImage}
+              alt="Foto ampliada del local o de un trabajo realizado"
+              className="max-h-[90vh] max-w-full rounded-xl object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
