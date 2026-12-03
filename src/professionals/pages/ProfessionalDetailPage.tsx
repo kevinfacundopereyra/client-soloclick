@@ -244,15 +244,23 @@ const ProfessionalDetailPage: React.FC = () => {
                 overflow: "hidden",
               }}
             >
-              {professional.profileImage ? (
-                <img
-                  src={professional.profileImage}
-                  alt={professional.name}
-                  className="h-full w-full rounded-full object-cover"
-                  style={{
-                    display: "block",
-                  }}
-                />
+              {professional.profileImage || professional.avatarUrl ? (
+                <button
+                  type="button"
+                  aria-label={`Ampliar foto de perfil de ${professional.name}`}
+                  onClick={() =>
+                    setSelectedGalleryImage(
+                      professional.profileImage || professional.avatarUrl || null,
+                    )
+                  }
+                  className="h-full w-full cursor-zoom-in border-0 bg-transparent p-0"
+                >
+                  <img
+                    src={professional.profileImage || professional.avatarUrl}
+                    alt={professional.name}
+                    className="block h-full w-full rounded-full object-cover"
+                  />
+                </button>
               ) : (
                 professional.name.substring(0, 2).toUpperCase()
               )}
@@ -495,7 +503,7 @@ const ProfessionalDetailPage: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-label="Foto ampliada"
-            className="relative max-h-full max-w-5xl"
+            className="relative"
           >
             <button
               type="button"
@@ -508,7 +516,7 @@ const ProfessionalDetailPage: React.FC = () => {
             <img
               src={selectedGalleryImage}
               alt="Foto ampliada del local o de un trabajo realizado"
-              className="max-h-[90vh] max-w-full rounded-xl object-contain shadow-2xl"
+              className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
             />
           </div>
         </div>

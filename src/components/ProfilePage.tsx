@@ -5,6 +5,7 @@ import useFeaturedPayments from "../hooks/useFeaturedPayments";
 import paymentMethodsService from "../services/paymentMethodsService";
 import profileService from "../services/profileService";
 import { compressImageToBase64 } from "../utils/imageUtils";
+import { fetchProfessionalById } from "../professionals/services/professionalsService";
 
 export interface User {
   _id: string;
@@ -29,6 +30,9 @@ const ProfilePage: React.FC = () => {
   const [gallerySaving, setGallerySaving] = useState(false);
   const [galleryError, setGalleryError] = useState("");
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [selectedPreviewImage, setSelectedPreviewImage] = useState<string | null>(
+    null,
+  );
   const { paymentMethods, featuredPayments, isFeatured, toggleFeatured } =
     useFeaturedPayments();
 
@@ -59,14 +63,34 @@ const ProfilePage: React.FC = () => {
     if (userIsProfessional) {
       setGalleryImages(userData.images ?? []);
       let isCurrent = true;
-      void profileService.getProfile().then((response) => {
-        if (!isCurrent) return;
-        if (response.success) {
-          setGalleryImages(response.profile?.images ?? userData.images ?? []);
-        } else {
-          setGalleryError(response.message);
-        }
-      });
+      void fetchProfessionalById(userData._id)
+        .then((professional) => {
+          if (!isCurrent) return;
+          const images = Array.isArray(professional.images)
+            ? professional.images
+            : [];
+          const profileImage =
+            [professional.profileImage, professional.avatarUrl].find(
+              (image): image is string =>
+                typeof image === "string" && image.trim().length > 0,
+            ) ?? "";
+          const updatedUser = authService.updateCurrentUser({
+            images,
+            profileImage,
+            avatarUrl: profileImage,
+          });
+          setGalleryImages(images);
+          setUser(updatedUser as User);
+        })
+        .catch((error: unknown) => {
+          if (!isCurrent) return;
+          console.error("Error al sincronizar el perfil profesional:", error);
+          setGalleryError(
+            error instanceof Error
+              ? error.message
+              : "No se pudieron cargar las fotos del perfil.",
+          );
+        });
       return () => {
         isCurrent = false;
       };
@@ -163,7 +187,9 @@ const ProfilePage: React.FC = () => {
       const compressedImages = await Promise.all(
         files.map((file) => compressImageToBase64(file)),
       );
-      await saveGalleryImages([...galleryImages, ...compressedImages]);
+      const currentImages = galleryImages;
+      const updatedImages = [...currentImages, ...compressedImages];
+      await saveGalleryImages(updatedImages);
     } catch (uploadError) {
       setGalleryError(
         uploadError instanceof Error
@@ -301,17 +327,34 @@ const ProfilePage: React.FC = () => {
             }}
           >
             {user.profileImage || user.avatarUrl ? (
-              <img
-                src={user.profileImage || user.avatarUrl}
-                alt={`Foto de perfil de ${user.name}`}
+              <button
+                type="button"
+                aria-label={`Ampliar foto de perfil de ${user.name}`}
+                onClick={() =>
+                  setSelectedPreviewImage(user.profileImage || user.avatarUrl || null)
+                }
                 style={{
                   width: "100%",
                   height: "100%",
+                  padding: 0,
+                  border: "none",
                   borderRadius: "50%",
-                  objectFit: "cover",
-                  border: "4px solid #667eea",
+                  background: "transparent",
+                  cursor: "zoom-in",
                 }}
-              />
+              >
+                <img
+                  src={user.profileImage || user.avatarUrl}
+                  alt={`Foto de perfil de ${user.name}`}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    border: "4px solid #667eea",
+                  }}
+                />
+              </button>
             ) : (
               <div
                 aria-label={`Iniciales de ${user.name}`}
@@ -841,15 +884,30 @@ const ProfilePage: React.FC = () => {
                       background: "#f1f5f9",
                     }}
                   >
-                    <img
-                      src={image}
-                      alt={`Foto del local o trabajo ${index + 1}`}
+                    <button
+                      type="button"
+                      aria-label={`Ampliar foto ${index + 1}`}
+                      onClick={() => setSelectedPreviewImage(image)}
                       style={{
+                        display: "block",
                         width: "100%",
                         height: "100%",
-                        objectFit: "cover",
+                        padding: 0,
+                        border: "none",
+                        background: "transparent",
+                        cursor: "zoom-in",
                       }}
-                    />
+                    >
+                      <img
+                        src={image}
+                        alt={`Foto del local o trabajo ${index + 1}`}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                        }}
+                      />
+                    </button>
                     <button
                       type="button"
                       aria-label={`Eliminar foto ${index + 1}`}
@@ -864,7 +922,7 @@ const ProfilePage: React.FC = () => {
                         height: "32px",
                         border: "none",
                         borderRadius: "50%",
-                        background: "rgba(15, 23, 42, 0.75)",
+                        background: "rgba(185, 28, 28, 0.95)",
                         color: "white",
                         fontSize: "1.1rem",
                         cursor: gallerySaving ? "wait" : "pointer",
@@ -1161,6 +1219,38 @@ const ProfilePage: React.FC = () => {
           </button>
         </div>
       </div>
+      {selectedPreviewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelectedPreviewImage(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Foto ampliada"
+            className="relative"
+          >
+            <button
+              type="button"
+              aria-label="Cerrar foto ampliada"
+              onClick={() => setSelectedPreviewImage(null)}
+              className="absolute -right-2 -top-2 z-10 rounded-full bg-white px-3 py-1 text-xl font-bold text-slate-800 shadow-lg hover:bg-slate-100"
+            >
+              ×
+            </button>
+            <img
+              src={selectedPreviewImage}
+              alt="Foto ampliada del perfil"
+              className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
